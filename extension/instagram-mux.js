@@ -241,7 +241,8 @@
     if (kind === 'audio' && (a[entry.data + 8] || a[entry.data + 9])) fail('확장 QuickTime 오디오 항목은 지원하지 않습니다.');
     const ec = boxes(a, entry.data + (kind === 'video' ? 78 : 28), entry.end);
     if (ec.some(b => ['sinf', 'schm', 'tenc'].includes(b.type))) fail('암호화/보호된 샘플 항목은 지원하지 않습니다.');
-    only(ec, kind === 'video' ? ['vpcC', 'avcC', 'av1C', 'pasp', 'colr', 'btrt', 'clap'] : ['esds', 'btrt'], '코덱 정보');
+    only(ec, kind === 'video' ? ['vpcC', 'avcC', 'av1C', 'pasp', 'colr', 'btrt', 'clap', 'fiel'] : ['esds', 'btrt'], '코덱 정보');
+    const fiel=one(ec,'fiel',true);if(fiel&&(fiel.end-fiel.data!==2||![1,2].includes(a[fiel.data])))fail('지원하지 않는 필드 순서 정보입니다.');
     if (kind === 'video') { const config = one(ec, entry.type === 'vp09' ? 'vpcC' : entry.type === 'av01' ? 'av1C' : 'avcC'); if (entry.type === 'vp09') { full(config, [1]); need(config, 12); } else { need(config, entry.type === 'av01' ? 4 : 7); } }
     else aacEsds(one(ec, 'esds'));
     const stsz = one(sc, 'stsz'); full(stsz); need(stsz, 12);
@@ -325,6 +326,18 @@
     }
     return pack('trak', t.tc.map(b => b === t.tkhd ? durationCopy(b, t.track, newDuration, id) : b === t.mdia ? mdia : edts));
   }
+  globalThis.videoShortcutInstagramVideoOnly = async function(videoBytes, options = {}) {
+    const check=()=>{if(options.signal?.aborted)throw new DOMException('저장이 취소되었습니다.','AbortError');};check();
+    if(!(videoBytes instanceof Uint8Array)||!videoBytes.length||videoBytes.length>80*MiB)fail('영상 데이터 또는 크기가 올바르지 않습니다.');
+    const video=inspect(flattenFragments(videoBytes,check),'video',check),expected=options.expectedDuration;
+    if(!Number.isFinite(expected)||expected<=0||Math.abs(video.seconds-expected)>2)fail('요청한 영상의 재생 시간과 트랙 메타데이터가 일치하지 않습니다.');
+    const scale=video.movie.scale,mvhd=durationCopy(video.mvhd,video.movie,Math.round(video.seconds*scale));put32(mvhd,mvhd.length-4,2);
+    const ftyp=pack('ftyp',[new Uint8Array([105,115,111,109,0,0,2,0,105,115,111,109,105,115,111,54,109,112,52,49,118,112,48,57])]);
+    let moov=pack('moov',[mvhd,buildTrack(video,scale,1)]),position=ftyp.length+moov.length;const parts=[],map=[];
+    for(const m of video.mdats){const size=m.end-m.data+8,header=new Uint8Array(8);put32(header,0,size);header.set([109,100,97,116],4);map.push({oldStart:m.data,oldEnd:m.end,newStart:position+8});parts.push(header,video.a.subarray(m.data,m.end));position+=size;}
+    const finalMoov=pack('moov',[mvhd,buildTrack(video,scale,1,map)]);if(finalMoov.length!==moov.length||position>96*MiB)fail('출력 크기가 안전 제한을 초과합니다.');
+    moov=null;check();return new Blob([ftyp,finalMoov,...parts],{type:'video/mp4'});
+  };
   globalThis.videoShortcutInstagramMux = async function(videoBytes, audioBytes, options = {}) {
     const numberOption = (key, fallback, max = Number.MAX_SAFE_INTEGER) => { const n = options[key] ?? fallback; if (!Number.isFinite(n) || n < 0 || n > max) fail('잘못된 옵션: ' + key); return n; };
     const check = () => { if (options.signal?.aborted) throw new DOMException('합치기가 취소되었습니다.', 'AbortError'); };

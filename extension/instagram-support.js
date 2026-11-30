@@ -4,7 +4,7 @@
   // Live read-only checks 2026-11-05: home feed + /p/DfP2MMzvoxO/ => 4021671325163490382, 1592x2123.
   // /p/DfMooSPGIbl/ slides => 4020767129128954794 (1206x1206), 4020767129883962303 (1174x1174).
   // Distinct filenames; previous-slide token, changed source/page/media-ID rejected. No CDN payloads stored.
-  const version='instagram-2.2.1';
+  const version='instagram-2.2.5';
   if(globalThis.__videoShortcutX?.version===version)return;
   try{globalThis.__videoShortcutX?.dispose?.();}catch(_){}
   let chosen=null;
@@ -23,10 +23,11 @@
     chosen=pool[0]?.v||null;return chosen;
   }
   function storyId(){const m=/^\/stories\/[^/]+\/(\d+)\/?$/.exec(location.pathname);return m?m[1]:'';}
+  function isStory(){return /^\/stories\/[^/]+(?:\/\d+)?\/?$/.test(location.pathname);}
   function photoURL(value){
     let u;try{u=new URL(value);}catch(_){return null;}
     if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!/(^|\.)(cdninstagram\.com|fbcdn\.net)$/i.test(u.hostname))return null;
-    const ext=/\.(jpe?g|png|webp)$/i.exec(u.pathname)?.[1]?.toLowerCase();
+    const ext=/\.(jpe?g|png|webp|heic|heif)$/i.exec(u.pathname)?.[1]?.toLowerCase();
     return ext?{url:value,ext:ext==='jpeg'?'jpg':ext}:null;
   }
   // DOM-only selection also runs in the extension's ISOLATED world.
@@ -49,7 +50,7 @@
   }
   let downloadChosen=null;
   function mainDownloadTarget(){
-    const story=!!storyId(),items=[];
+    const story=isStory(),items=[];
     for(const el of document.querySelectorAll('video,img')){
       const v=visibleMedia(el);if(!v)continue;
       if(el instanceof HTMLImageElement){
@@ -116,12 +117,12 @@
     const best=candidates[0],source=photoURL(best.url),title='Instagram 게시물 '+id+' (사진)';
     return {items:[{kind:'direct',mediaType:'image',photoScope:'post',url:best.url,title,filename:'Instagram_post_'+id+'.'+source.ext,width:best.width,height:best.height,label:'Instagram 게시물 사진 '+best.width+'×'+best.height,origins:[new URL(best.url).origin+'/*']}],hasVideo:false,reason:'',context:context(img)};
   }
-  function collectPhoto(img,token){return storyId()?collectStoryPhoto(img,token):collectPostPhoto(img,token);}
+  function collectPhoto(img,token){return isStory()?collectStoryPhoto(img,token):collectPostPhoto(img,token);}
   function collectStoryPhoto(img,token){
     const reject=reason=>({items:[],hasVideo:false,reason});
-    const id=storyId(),src=img.currentSrc||img.src,source=photoURL(src);
-    if(!id||!source||mainDownloadTarget()!==img)return reject('선택한 스토리 사진이 바뀌었습니다. 해당 사진의 버튼을 다시 눌러 주세요.');
-    if(token&&(img.getAttribute('data-vs-ig-source')!==src||img.getAttribute('data-vs-ig-story-id')!==id))return reject('스토리 전환 중입니다. 해당 사진의 버튼을 다시 눌러 주세요.');
+    const routeId=storyId(),unkeyed=/^\/stories\/highlights\//.test(location.pathname)||!routeId,src=img.currentSrc||img.src,source=photoURL(src);let id=unkeyed?'':routeId;
+    if(!isStory()||!source||mainDownloadTarget()!==img)return reject('선택한 스토리 사진이 바뀌었습니다. 해당 사진의 버튼을 다시 눌러 주세요.');
+    if(token&&(img.getAttribute('data-vs-ig-source')!==src||img.getAttribute('data-vs-ig-story-id')!==routeId))return reject('스토리 전환 중입니다. 해당 사진의 버튼을 다시 눌러 주세요.');
     const key=Object.keys(img).find(k=>k.startsWith('__reactFiber$'));
     let fiber=key&&img[key],bound=false,srcBound=false;
     for(let depth=0;fiber&&depth<16;depth++,fiber=fiber.return){
@@ -136,7 +137,8 @@
       const explicit=typeof media.id==='string'?/^(\d+)(?:_\d+)?$/.exec(media.id)?.[1]:null;
       const ids=[mediaId,pk,explicit].filter(Boolean);
       if(!ids.length)continue;
-      if(ids.some(x=>x!==id))return reject('선택한 스토리와 사진 정보가 일치하지 않습니다.');
+      if(ids.some(x=>x!==ids[0])||(!unkeyed&&ids[0]!==routeId))return reject('선택한 스토리와 사진 정보가 일치하지 않습니다.');
+      id=ids[0];
       const alt=other?.media;
       if(alt&&['__id','pk','id'].some(k=>typeof alt[k]==='string'&&typeof media[k]==='string'&&alt[k]!==media[k]))return reject('스토리 전환 중입니다. 잠시 후 다시 눌러 주세요.');
       const stack=[fiber],seen=new Set();let count=0,selected=false,video=false;
@@ -196,10 +198,12 @@
     const expectedDuration=durationSeconds(root.getAttribute('mediaPresentationDuration')||period.getAttribute('duration'));
     const pd=durationSeconds(period.getAttribute('duration'));
     if(!Number.isFinite(expectedDuration)||expectedDuration<=0||(Number.isFinite(pd)&&Math.abs(pd-expectedDuration)>0.25))reject('영상 전체 길이를 확인할 수 없습니다.');
-    const tracks=[];
+    const tracks=[];let audioDeclared=false,unknownType=false;
     for(const set of children(period,'AdaptationSet'))for(const rep of children(set,'Representation')){
       const attr=n=>rep.getAttribute(n)||set.getAttribute(n)||'';
       const mime=attr('mimeType'),codec=attr('codecs'),type=mime==='video/mp4'?'video':mime==='audio/mp4'?'audio':'';
+      if(/^audio\//i.test(mime)||attr('contentType')==='audio')audioDeclared=true;
+      else if(!/^video\//i.test(mime)&&attr('contentType')!=='video')unknownType=true;
       if(!type||(type==='video'?!/^(?:avc1|avc3|vp09|av01)(?:\.[\w.]+)?$/i.test(codec):!/^mp4a\.40\.(?:2|5|29)$/i.test(codec)))continue;
       const bases=children(rep,'BaseURL');if(bases.length!==1)continue;
       let u;try{u=new URL(bases[0].textContent.trim());}catch(_){continue;}
@@ -216,11 +220,18 @@
     }
     const videos=tracks.filter(x=>x.type==='video').sort((a,b)=>b.width*b.height-a.width*a.height||b.height-a.height||b.bandwidth-a.bandwidth);
     const audios=tracks.filter(x=>x.type==='audio').sort((a,b)=>b.bandwidth-a.bandwidth);
-    if(!videos.length||!audios.length)reject('전체 MP4 영상과 AAC 음성 트랙을 모두 확인하지 못했습니다. 무음 파일로 대신 저장하지 않습니다.');
-    return {video:videos[0],audio:audios[0],expectedDuration};
+    if(!videos.length||(!audios.length&&(audioDeclared||unknownType)))reject('전체 MP4 영상과 지원되는 음성 트랙을 확인하지 못했습니다.');
+    return {video:videos[0],audio:audios[0]||null,expectedDuration};
   }
   function collect(token){
-    const v=token?[...document.querySelectorAll('video,img')].find(x=>x.getAttribute('data-vs-x-target')===token):mainDownloadTarget();
+    let v=token?[...document.querySelectorAll('video,img')].find(x=>x.getAttribute('data-vs-x-target')===token):mainDownloadTarget();
+    if(token&&!v&&/^\/stories\/highlights\//.test(location.pathname)){
+      const marker=document.getElementById('video-shortcut-player-download'),source=marker?.dataset.igSource;
+      if(marker?.dataset.igToken===token&&marker.dataset.igPage===location.pathname&&/^https:\/\//.test(source||'')){
+        const matches=[...document.querySelectorAll('video,img')].filter(x=>x.isConnected&&(x.currentSrc||x.src)===source&&visibleMedia(x));
+        if(matches.length===1&&mainDownloadTarget()===matches[0]){v=matches[0];v.setAttribute('data-vs-ig-source',source);v.setAttribute('data-vs-ig-story-id',storyId());}
+      }
+    }
     const fail=reason=>({items:[],hasVideo:!!v,reason});
     if(!v?.isConnected)return fail('선택한 영상이 사라졌습니다. 해당 영상의 버튼을 다시 눌러 주세요.');
     if(v instanceof HTMLImageElement)return collectPhoto(v,token);
@@ -229,11 +240,11 @@
       const bound=boundManifest(v),{video,audio,expectedDuration}=parseTracks(bound.xml);
       if(Number.isFinite(v.duration)&&Math.abs(v.duration-expectedDuration)>Math.max(0.5,expectedDuration*0.01))return fail('선택한 영상과 DASH 길이가 일치하지 않습니다. 재생이 안정된 뒤 다시 눌러 주세요.');
       const title=bound.id?'Instagram '+bound.id:'Instagram 영상';
-      const item={kind:'instagram-dash',url:video.url,audioUrl:audio.url,expectedDuration,height:video.height,width:video.width,bandwidth:video.bandwidth,title,filename:title+'.mp4',label:'Instagram '+video.width+'×'+video.height+' · 영상+음성',videoCodec:video.codec,audioCodec:audio.codec,origins:[...new Set([video.url,audio.url].map(s=>new URL(s).origin+'/*'))]};
+      const item={kind:'instagram-dash',url:video.url,...(audio?{audioUrl:audio.url,audioCodec:audio.codec}:{silent:true}),expectedDuration,height:video.height,width:video.width,bandwidth:video.bandwidth,title,filename:title+'.mp4',label:'Instagram '+video.width+'×'+video.height+(audio?' · 영상+음성':' · 음성 없는 영상'),videoCodec:video.codec,origins:[...new Set([video.url,...(audio?[audio.url]:[])].map(s=>new URL(s).origin+'/*'))]};
       return {items:[item],hasVideo:true,reason:'',context:context(v)};
     }catch(error){return fail(error instanceof Error?error.message:'선택한 영상 정보를 확인하지 못했습니다.');}
   }
-  const onPointerDown=e=>{const target=e.target;if(!(target instanceof Element))return;for(const media of document.querySelectorAll('img,video')){if((target===media||media.parentElement?.contains(target))&&visibleMedia(media)&&(media instanceof HTMLVideoElement||storyId()||isPostPhoto(media))){downloadChosen=media;break;}}for(const v of document.querySelectorAll('video')){const box=v.parentElement;if(box&&(box===target||box.contains(target))){chosen=v;break;}}};
+  const onPointerDown=e=>{const target=e.target;if(!(target instanceof Element))return;for(const media of document.querySelectorAll('img,video')){if((target===media||media.parentElement?.contains(target))&&visibleMedia(media)&&(media instanceof HTMLVideoElement||isStory()||isPostPhoto(media))){downloadChosen=media;break;}}for(const v of document.querySelectorAll('video')){const box=v.parentElement;if(box&&(box===target||box.contains(target))){chosen=v;break;}}};
   document.addEventListener('pointerdown',onPointerDown,true);
   const dispose=()=>{document.removeEventListener('pointerdown',onPointerDown,true);chosen=null;downloadChosen=null;};
   globalThis.__videoShortcutX={version,mainVideo,mainDownloadTarget,context,collect,dispose};

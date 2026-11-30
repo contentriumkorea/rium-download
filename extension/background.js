@@ -8,7 +8,7 @@ async function availableFrames(tabId,includeGeneric=false){if(!Number.isInteger(
 chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}).catch(()=>{});
 
 async function offscreenExists(){return (await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT'],documentUrls:[chrome.runtime.getURL('offscreen.html')]})).length>0;}
-importScripts('youtube-native.js','download-queue.js','site-repair.js');
+importScripts('instagram-directory.js','youtube-native.js','download-queue.js','site-repair.js');
 const registrationsReady=repairSiteRegistrations().catch(e=>console.warn('Site registration repair:',e.message));
 chrome.runtime.onStartup.addListener(()=>{repairSiteRegistrations().catch(e=>console.warn('Site registration repair:',e.message));mcpConnect().catch(()=>{});});
 const queueReady=recoverQueue().catch(()=>{});
@@ -31,6 +31,12 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
  (async()=>{
   if(msg.type==='mcpInspectionResult')return mcpInspectionResult(msg,sender);
   if(msg.type==='mcpAuthorizeSave')return mcpAuthorizeSave(msg,sender);
+  if(msg.type==='instagramUi'){
+   if(sender.url!==chrome.runtime.getURL('popup.html')||!['instagram_collect','instagram_download','instagram_story_download','instagram_retry','download_status','download_cancel'].includes(msg.name))throw Error('허용되지 않은 요청입니다.');
+   if(!mcpPort&&msg.name!=='download_status')await mcpConnect();
+   const result=await mcpDispatch({method:'tools/call',params:{name:msg.name,arguments:msg.args||{}}});
+   if(result?.collectionId)await chrome.storage.session.set({instagramUiCollection:result.collectionId});if(result?.batchId)await chrome.storage.session.set({instagramUiBatch:result.batchId});return result;
+  }
   if(msg.type==='mcpControl'){
    if(sender.url!==chrome.runtime.getURL('popup.html'))throw Error('허용되지 않은 MCP 요청입니다.');
    if(msg.action==='start'){if(updatingExtension)throw Error('업데이트 중입니다.');await mcpConnect();}

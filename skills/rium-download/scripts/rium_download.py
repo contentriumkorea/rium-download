@@ -100,9 +100,18 @@ def main(argv=None):
     collect.add_argument('--tab', type=int, required=True)
     collect.add_argument('--username', required=True)
     collect.add_argument('--limit', type=int, default=100, choices=range(1, 101), metavar='1..100')
+    story = sub.add_parser('story', help='Save a selected Instagram story or highlight')
+    story.add_argument('--tab', type=int, required=True)
+    story.add_argument('--username', required=True)
+    story.add_argument('--destination', choices=('browser', 'selected'), default='browser')
     download = sub.add_parser('download', help='Start a previously reviewed collection; does not wait')
     download.add_argument('--collection', required=True)
-    download.add_argument('--mode', choices=('video', 'audio', 'photo'), default='video')
+    download.add_argument('--mode', choices=('video', 'audio', 'photo', 'all'), default='video')
+    download.add_argument('--organize', action='store_true', help='Use account folders inside the browser download directory')
+    download.add_argument('--carousel', action='store_true', help='Inspect and save successive post items')
+    download.add_argument('--destination', choices=('browser', 'selected'), default='browser')
+    retry = sub.add_parser('retry', help='Retry failed items from a finished Instagram batch')
+    retry.add_argument('--batch', required=True)
     wait = sub.add_parser('wait', help='Wait for a specific batch; timeout never cancels downloads')
     wait.add_argument('--batch', required=True)
     wait.add_argument('--timeout', type=int, default=300)
@@ -116,8 +125,12 @@ def main(argv=None):
                 result = {'ok': True, 'connected': True, 'tools': [t['name'] for t in result['tools']]}
         elif args.command == 'collect':
             result = call('instagram_collect', {'tabId': args.tab, 'username': args.username, 'limit': args.limit})
+        elif args.command == 'story':
+            result = call('instagram_story_download', {'tabId': args.tab, 'username': args.username, **({'destination': 'selected'} if args.destination == 'selected' else {})})
         elif args.command == 'download':
-            result = call('instagram_download', {'collectionId': args.collection, 'mode': args.mode})
+            result = call('instagram_download', {'collectionId': args.collection, 'mode': args.mode, **({'organize': True} if args.organize else {}), **({'carousel': True} if args.carousel else {}), **({'destination': 'selected'} if args.destination == 'selected' else {})})
+        elif args.command == 'retry':
+            result = call('instagram_retry', {'batchId': args.batch})
         elif args.command == 'youtube':
             result = call('youtube_download', {'tabId': args.tab, 'mode': args.mode})
         elif args.command == 'media':
@@ -159,8 +172,9 @@ def main(argv=None):
                     raise CliError('요청한 일괄 작업을 찾을 수 없습니다. 확장 재시작 또는 다른 작업 시작 여부를 확인하세요.')
                 if not batch.get('running'):
                     rows = batch.get('results', [])
-                    result['allDownloaded'] = (bool(batch.get('total')) and not batch.get('error') and not batch.get('cancelled')
-                        and len(rows) == batch.get('total') and all(row.get('status') == 'complete' for row in rows))
+                    result['allDownloaded'] = (not batch.get('error') and not batch.get('cancelled') and not batch.get('incomplete') and bool(rows)
+                        and (bool(batch.get('complete')) if batch.get('scope') == 'story' else bool(batch.get('total')) and len({row.get('url') for row in rows}) == batch.get('total'))
+                        and all(row.get('status') == 'complete' for row in rows))
                     result['ok'] = result['allDownloaded']
                     break
                 if time.monotonic() >= end:

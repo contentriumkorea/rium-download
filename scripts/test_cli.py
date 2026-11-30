@@ -82,6 +82,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(messages[-1]['params']['arguments']['mode'], 'photo')
         self.assertEqual(self.run_cli('download', '--collection', 'scan', '--mode', 'photo')[0], 0)
         self.assertEqual(messages[-1]['params']['arguments']['mode'], 'photo')
+        self.assertEqual(self.run_cli('download', '--collection', 'scan', '--mode', 'all', '--carousel', '--destination', 'selected')[0], 0)
+        self.assertEqual(messages[-1]['params'], {'name':'instagram_download','arguments':{'collectionId':'scan','mode':'all','carousel':True,'destination':'selected'}})
+        self.assertEqual(self.run_cli('story','--tab','5','--username','example','--destination','selected')[0], 0)
+        self.assertEqual(messages[-1]['params'], {'name':'instagram_story_download','arguments':{'tabId':5,'username':'example','destination':'selected'}})
+        self.assertEqual(self.run_cli('retry','--batch','batch')[0], 0)
+        self.assertEqual(messages[-1]['params'], {'name':'instagram_retry','arguments':{'batchId':'batch'}})
 
 
 if __name__ == '__main__':

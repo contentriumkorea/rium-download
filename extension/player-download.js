@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.10.1-player-download';
+  const VERSION = '2.10.4-player-download';
   const previous = globalThis.__videoShortcutPlayerDownload;
   if (previous?.version === VERSION) return;
   try { previous?.dispose?.(); } catch (_) {}
@@ -290,7 +290,7 @@
     if(menuOpen||!downloadButtonVisible)return;
     outputMode=mode;feedback.textContent='';
     const selected=mainVideo()?.video;if(!selected)return;selectedVideoToken=['VIDEO','IMG'].includes(selected.tagName)?crypto.randomUUID():null;
-    if(selectedVideoToken){selected.setAttribute('data-vs-x-target',selectedVideoToken);if(isInstagram){selected.setAttribute('data-vs-ig-source',selected.currentSrc||selected.src||'');selected.setAttribute('data-vs-ig-page',location.pathname);selected.setAttribute('data-vs-ig-story-id',location.pathname.match(/^\/stories\/[^/]+\/(\d+)/)?.[1]||'');}}
+    if(selectedVideoToken){selected.setAttribute('data-vs-x-target',selectedVideoToken);if(isInstagram){const source=selected.currentSrc||selected.src||'';selected.setAttribute('data-vs-ig-source',source);selected.setAttribute('data-vs-ig-page',location.pathname);selected.setAttribute('data-vs-ig-story-id',location.pathname.match(/^\/stories\/[^/]+\/(\d+)/)?.[1]||'');host.dataset.igToken=selectedVideoToken;host.dataset.igSource=source;host.dataset.igPage=location.pathname;}}
     button.disabled=true;audioButton.disabled=true;button.title='화질 확인 중...';
     try{const created=await chrome.runtime.sendMessage({target:'background',type:'prepareDownload',outputMode});if(!created?.ok)throw Error(created?.error||'다운로드를 준비하지 못했습니다.');prepareId=created.id;refreshState(true);}catch(e){feedback.textContent=e.message;button.disabled=false;audioButton.disabled=false;}
   };

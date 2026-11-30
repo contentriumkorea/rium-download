@@ -24,7 +24,8 @@ assert 'inspect' in cli.stdout and (pkg/'skills/rium-download/SKILL.md').is_file
 print('Bundled CLI entry point and skill included PASS')
 for tool in ('node','ffmpeg'):
  subprocess.run([str(pkg/'native'/cfg[tool]),'--version' if tool=='node' else '-version'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
-subprocess.run([str(exe),'--yt-dlp','--version'],check=True)
+version=subprocess.run([str(exe),'--yt-dlp','--version'],capture_output=True,text=True,check=True).stdout.strip()
+assert version=='2026.11.23', f'Unexpected bundled yt-dlp version: {version}'
 print('Packaged native host and bundled tools PASS')
 
 import importlib.util

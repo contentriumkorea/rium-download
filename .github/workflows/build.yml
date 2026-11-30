@@ -31,6 +31,18 @@ jobs:
       - run: node scripts/test-widget-order.cjs
       - run: node scripts/test-widget-disconnect.cjs
       - run: node scripts/test-mcp.cjs
+      - run: node scripts/test-instagram-collect.cjs
+      - run: node scripts/test-instagram-folders.cjs
+      - run: node scripts/test-instagram-directory.cjs
+      - run: node scripts/test-instagram-image-save.cjs
+      - run: node scripts/test-instagram-photo-format.cjs
+      - run: node scripts/test-instagram-popup.cjs
+      - run: node scripts/test-instagram-highlight.cjs
+      - run: node scripts/test-instagram-silent-manifest.cjs
+      - run: node scripts/test-instagram-silent-worker.cjs
+      - run: node scripts/test-instagram-stories.cjs
+      - run: node scripts/test-instagram-story-pause.cjs
+      - run: node scripts/test-instagram-story-progress.cjs
       - run: node scripts/test-youtube-mcp.cjs
       - run: node scripts/test-media-mcp.cjs
       - run: node scripts/test-inspection-mcp.cjs
@@ -38,7 +50,7 @@ jobs:
       - run: python scripts/test_mcp.py
       - run: python scripts/test_cli.py
       - run: python scripts/test_updater.py
-      - run: python -m pip install "yt-dlp[default]==2026.6.9" "pyinstaller==6.16.0" "imageio-ffmpeg==0.6.0"
+      - run: python -m pip install "yt-dlp[default]==2026.11.23" "pyinstaller==6.16.0" "imageio-ffmpeg==0.6.0"
       - run: python scripts/package.py
         env:
           RIUM_ARCH: ${{ matrix.arch }}
