@@ -37,6 +37,8 @@ jobs:
       - run: node scripts/test-instagram-image-save.cjs
       - run: node scripts/test-instagram-photo-format.cjs
       - run: node scripts/test-instagram-popup.cjs
+      - run: node scripts/test-popup-silent-instagram.cjs
+      - run: node scripts/test-x-photo-button.cjs
       - run: node scripts/test-instagram-highlight.cjs
       - run: node scripts/test-instagram-silent-manifest.cjs
       - run: node scripts/test-instagram-silent-worker.cjs

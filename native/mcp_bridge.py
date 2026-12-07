@@ -11,18 +11,18 @@ import urllib.request
 import uuid
 
 
-def descriptor(base, origin):
+def descriptor(base, origin, profile_id=None):
     root = base.parent.parent.parent if base.parent.parent.name == 'versions' else base.parent
-    return root / 'tmp' / 'mcp' / (hashlib.sha256(origin.encode()).hexdigest()[:16] + '.json')
+    return root / 'tmp' / 'mcp' / (hashlib.sha256((origin + (':' + profile_id if profile_id else '')).encode()).hexdigest()[:16] + '.json')
 
 
 class Bridge:
-    def __init__(self, base, origin, send):
+    def __init__(self, base, origin, send, profile_id=None):
         self.send = send
         self.pending = {}
         self.lock = threading.Lock()
         self.token = secrets.token_urlsafe(32)
-        self.path = descriptor(base, origin)
+        self.path = descriptor(base, origin, profile_id)
         bridge = self
 
         class Handler(http.server.BaseHTTPRequestHandler):

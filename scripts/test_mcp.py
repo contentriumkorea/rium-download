@@ -74,6 +74,27 @@ class Tests(unittest.TestCase):
             mcp_bridge.Bridge(self.base, self.origin, self.reply)
         self.assertTrue(mcp_bridge.call(self.bridge.path, {'method': 'tools/list'})['ok'])
 
+    def test_multiple_profiles_are_independent(self):
+        def make_bridge(profile):
+            holder = {}
+            def respond(message):
+                holder['bridge'].reply({'id': message['id'], 'result': {'ok': True, 'tools': []}})
+            holder['bridge'] = mcp_bridge.Bridge(self.base, self.origin, respond, profile)
+            return holder['bridge']
+        first = make_bridge('11111111-1111-4111-8111-111111111111')
+        second = make_bridge('22222222-2222-4222-8222-222222222222')
+        try:
+            self.assertNotEqual(first.path, second.path)
+            self.assertNotEqual(first.path, self.bridge.path)
+            self.assertTrue(mcp_bridge.call(first.path, {'method': 'tools/list'})['ok'])
+            self.assertTrue(mcp_bridge.call(second.path, {'method': 'tools/list'})['ok'])
+            with self.assertRaises(ValueError):
+                mcp_bridge.Bridge(self.base, self.origin, self.reply, '11111111-1111-4111-8111-111111111111')
+            first.close()
+            self.assertTrue(mcp_bridge.call(second.path, {'method': 'tools/list'})['ok'])
+        finally:
+            second.close()
+
     def test_stale_descriptor_replaced_after_close(self):
         self.bridge.close()
         self.bridge.path.write_text('{"port":1,"token":"stale"}')

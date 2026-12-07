@@ -1,4 +1,5 @@
 """Rium Download native host. No arbitrary commands, URLs or output paths accepted."""
+import uuid
 import hashlib
 import http.server
 import json
@@ -227,7 +228,15 @@ def main():
                 send({'type': 'pong', 'version': 1})
             elif msg.get('type') == 'mcpBridge' and WORKER is None and bridge is None:
                 import mcp_bridge
-                bridge = mcp_bridge.Bridge(BASE, sys.argv[1], send)
+                profile_id = msg.get('profileId')
+                if profile_id is not None:
+                    try:
+                        if not isinstance(profile_id, str) or str(uuid.UUID(profile_id)) != profile_id:
+                            raise ValueError()
+                    except (ValueError, AttributeError):
+                        send({'type': 'error', 'error': 'MCP 프로필 식별자가 잘못되었습니다.'})
+                        continue
+                bridge = mcp_bridge.Bridge(BASE, sys.argv[1], send, profile_id)
                 command = sys.executable
                 args = (['--mcp', str(bridge.path)] if getattr(sys, 'frozen', False)
                         else [str(BASE / 'host.py'), '--mcp', str(bridge.path)])

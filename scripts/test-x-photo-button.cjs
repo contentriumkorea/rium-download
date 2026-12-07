@@ -1,0 +1,14 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const src=fs.readFileSync('extension/player-download.js','utf8');
+const start=src.indexOf('  const mainVideo = () => {'), end=src.indexOf('\n  const clamp =',start);
+assert(start>=0&&end>start);
+let imgs=[],currentVideo=null;
+const rect=(width,height)=>({left:0,top:0,right:width,bottom:height,width,height});
+const photo=(modal,width=300)=>({tagName:'IMG',isConnected:true,complete:true,naturalWidth:1000,naturalHeight:1000,src:'https://pbs.twimg.com/media/example?format=jpg&name=small',getBoundingClientRect:()=>rect(width,width),closest:()=>modal?{}:null});
+const video={tagName:'VIDEO',getBoundingClientRect:()=>rect(400,300),closest:()=>null};
+const context={location:{hostname:'x.com'},URL,document:{querySelectorAll:()=>imgs,fullscreenElement:null},globalThis:null,getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),rectVisibleArea:r=>r.width*r.height,looksLikeAd:()=>false};context.globalThis=context;context.__videoShortcutX={mainVideo:()=>currentVideo};vm.createContext(context);vm.runInContext(src.slice(start,end)+';globalThis.select=mainVideo;',context);
+imgs=[photo(true)];currentVideo=video;assert.strictEqual(context.select().video,imgs[0]);
+imgs=[photo(false,500)];assert.strictEqual(context.select().video,imgs[0]);
+imgs=[photo(false,200)];assert.strictEqual(context.select().video,video);
+imgs=[photo(true)];imgs[0].src='https://pbs.twimg.com/profile_images/avatar';assert.strictEqual(context.select().video,video);
+console.log('X photo dialog, visible area, video selection and avatar exclusion PASS');

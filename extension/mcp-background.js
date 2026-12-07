@@ -411,7 +411,10 @@ function mcpDisconnect(){if(mcpBatch?.running)mcpBatch.cancelled=true;const port
 function mcpConnect(){
  if(mcpPort&&mcpConfig)return Promise.resolve(mcpConfig);
  if(mcpConnectPromise)return mcpConnectPromise;
- mcpConnectPromise=new Promise((resolve,reject)=>{
+ mcpConnectPromise=(async()=>{
+  let {mcpProfileId}=await chrome.storage.local.get('mcpProfileId');
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(mcpProfileId||'')){mcpProfileId=crypto.randomUUID();await chrome.storage.local.set({mcpProfileId});}
+  return new Promise((resolve,reject)=>{
   const port=chrome.runtime.connectNative('com.contentrium.rium_download');mcpPort=port;
   const timer=setTimeout(()=>{if(mcpPort===port)mcpDisconnect();reject(Error('MCP 연결 시간이 초과되었습니다.'));},10000);
   port.onDisconnect.addListener(()=>{clearTimeout(timer);if(mcpPort===port){mcpPort=null;mcpConfig=null;if(mcpBatch?.running)mcpBatch.cancelled=true;}reject(Error('MCP 도우미에 연결하지 못했습니다. 설치파일을 확인해 주세요.'));});
@@ -420,7 +423,7 @@ function mcpConnect(){
    else if(msg.type==='error'){clearTimeout(timer);mcpDisconnect();reject(Error(msg.error));}
    else if(msg.type==='mcpRequest')mcpDispatch(msg.request).catch(e=>({ok:false,error:e.message})).then(result=>{try{port.postMessage({type:'mcpResponse',id:msg.id,result});}catch(_){}});
   });
-  port.postMessage({type:'mcpBridge'});
- }).finally(()=>{mcpConnectPromise=null;});
+  port.postMessage({type:'mcpBridge',profileId:mcpProfileId});
+ });})().finally(()=>{mcpConnectPromise=null;});
  return mcpConnectPromise;
 }

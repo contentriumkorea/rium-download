@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.10.4-player-download';
+  const VERSION = '2.10.15-player-download';
   const previous = globalThis.__videoShortcutPlayerDownload;
   if (previous?.version === VERSION) return;
   try { previous?.dispose?.(); } catch (_) {}
@@ -157,6 +157,17 @@
   };
 
   const mainVideo = () => {
+    if (['x.com','twitter.com'].includes(location.hostname)) {
+      const photos=[...document.querySelectorAll('img')].filter(img=>{
+        if(!img.isConnected||!img.complete||img.naturalWidth<100||img.naturalHeight<100||looksLikeAd(img))return false;
+        try{const u=new URL(img.currentSrc||img.src);if(u.hostname!=='pbs.twimg.com'||!u.pathname.startsWith('/media/'))return false;}catch(_){return false;}
+        const r=img.getBoundingClientRect(),s=getComputedStyle(img);
+        return r.width>=100&&r.height>=100&&rectVisibleArea(r)>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)!==0;
+      }).map(video=>({video,rect:video.getBoundingClientRect(),xModal:!!video.closest('[role="dialog"]')}));
+      photos.sort((a,b)=>Number(b.xModal)-Number(a.xModal)||rectVisibleArea(b.rect)-rectVisibleArea(a.rect));
+      const photo=photos[0],video=globalThis.__videoShortcutX?.mainVideo?.();
+      if(photo&&(photo.xModal||!video||rectVisibleArea(photo.rect)>rectVisibleArea(video.getBoundingClientRect())))return photo;
+    }
     if(globalThis.__videoShortcutX){const api=globalThis.__videoShortcutX;const video=(api.mainDownloadTarget||api.mainVideo)();if(video){const box=video.closest('[data-testid="videoPlayer"]')||video;return {video,rect:box.getBoundingClientRect(),box,xModal:!!video.closest('[role="dialog"]')||!!document.fullscreenElement||/(^|\.)instagram\.com$/.test(location.hostname)};}}
     const candidates = [],photos=[];
     const walk=(root,dx=0,dy=0,clip={left:0,top:0,right:innerWidth,bottom:innerHeight},depth=0)=>{
